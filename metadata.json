@@ -1,0 +1,6 @@
+{
+  "name": "BaseApp",
+  "description": "Minimal native Android template with zero runtime dependencies, RAM-only state, offline isolation, system-default dark theme, and auto-versioned GitHub Release builds.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,190 @@
+name: Build and Release Signed APK
+
+on:
+  push:
+    branches:
+      - '**'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-release-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Authenticated tokens prevent GitHub API rate limiting during setup, downloads, and release publishing.
+  GITHUB_TOKEN: ${{ github.token }}
+  GH_TOKEN: ${{ github.token }}
+  GRADLE_OPTS: -Dorg.gradle.daemon=false -Dorg.gradle.jvmargs=-Xmx3g
+
+jobs:
+  build-and-release:
+    name: Build & Publish Signed APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          token: ${{ github.token }}
+
+      - name: Set up JDK 21 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android 37 SDK platform & build tools
+        run: |
+          yes | sdkmanager --licenses > /dev/null || true
+          PLATFORM_PKG=$(sdkmanager --list | awk '/platforms;android-37(\.0)? / {print $1; exit}')
+          if [ -z "$PLATFORM_PKG" ]; then
+            PLATFORM_PKG="platforms;android-37"
+          fi
+          echo "Installing SDK package: $PLATFORM_PKG"
+          BUILD_TOOLS_PKG=$(sdkmanager --list | awk '/build-tools;3[67]\./ {print $1}' | sort -V | tail -n 1)
+          if [ -z "$BUILD_TOOLS_PKG" ]; then
+            sdkmanager "$PLATFORM_PKG" "platform-tools"
+          else
+            sdkmanager "$PLATFORM_PKG" "$BUILD_TOOLS_PKG" "platform-tools"
+          fi
+
+      - name: Set up Gradle with caching
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Compute auto-incrementing version
+        id: version
+        run: |
+          VERSION_CODE="${{ github.run_number }}"
+          VERSION_NAME="v${VERSION_CODE}"
+          echo "APP_VERSION_CODE=${VERSION_CODE}" >> "$GITHUB_ENV"
+          echo "APP_VERSION_NAME=${VERSION_NAME}" >> "$GITHUB_ENV"
+          echo "code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
+          echo "name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
+          echo "Version resolved to ${VERSION_NAME} (versionCode=${VERSION_CODE})"
+
+      - name: Check for configured signing secrets
+        id: check_secrets
+        env:
+          HAS_KS: ${{ secrets.KEYSTORE_BASE64 != '' }}
+          HAS_SP: ${{ secrets.STORE_PASSWORD != '' }}
+          HAS_KP: ${{ secrets.KEY_PASSWORD != '' }}
+        run: |
+          if [ "$HAS_KS" = "true" ] && [ "$HAS_SP" = "true" ] && [ "$HAS_KP" = "true" ]; then
+            echo "use_secrets=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "use_secrets=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Restore cached auto-generated release keystore
+        if: steps.check_secrets.outputs.use_secrets != 'true'
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/auto-signing
+          key: android-upload-keystore-v1-${{ github.repository_id }}
+
+      - name: Prepare release signing keystore
+        env:
+          USE_SECRETS: ${{ steps.check_secrets.outputs.use_secrets }}
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          SECRET_STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          SECRET_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          REPO_ID: ${{ github.repository_id }}
+        run: |
+          if [ "$USE_SECRETS" = "true" ]; then
+            KEYSTORE_FILE="${RUNNER_TEMP}/release-upload-key.jks"
+            printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_FILE"
+            echo "KEYSTORE_PATH=${KEYSTORE_FILE}" >> "$GITHUB_ENV"
+            echo "STORE_PASSWORD=${SECRET_STORE_PASSWORD}" >> "$GITHUB_ENV"
+            echo "KEY_PASSWORD=${SECRET_KEY_PASSWORD}" >> "$GITHUB_ENV"
+            echo "Using repository secret signing keystore."
+          else
+            SIGN_DIR="${RUNNER_TEMP}/auto-signing"
+            KEYSTORE_FILE="${SIGN_DIR}/my-upload-key.jks"
+            DERIVED_PASS=$(printf 'baseapp-upload-%s' "$REPO_ID" | sha256sum | cut -c1-32)
+            echo "::add-mask::${DERIVED_PASS}"
+            mkdir -p "$SIGN_DIR"
+            if [ ! -f "$KEYSTORE_FILE" ]; then
+              echo "No signing secrets found; generating reusable upload keystore."
+              keytool -genkeypair -v \
+                -keystore "$KEYSTORE_FILE" \
+                -alias upload \
+                -keyalg RSA \
+                -keysize 2048 \
+                -validity 10000 \
+                -storepass "$DERIVED_PASS" \
+                -keypass "$DERIVED_PASS" \
+                -dname "CN=BaseApp, O=Template, C=US"
+            else
+              echo "Reusing cached auto-generated upload keystore."
+            fi
+            echo "KEYSTORE_PATH=${KEYSTORE_FILE}" >> "$GITHUB_ENV"
+            echo "STORE_PASSWORD=${DERIVED_PASS}" >> "$GITHUB_ENV"
+            echo "KEY_PASSWORD=${DERIVED_PASS}" >> "$GITHUB_ENV"
+          fi
+
+      - name: Run unit tests & build signed release APK
+        run: |
+          chmod +x ./gradlew
+          ./gradlew --no-daemon testDebugUnitTest assembleRelease
+
+      - name: Verify signed APK & prepare release asset
+        run: |
+          APK_SOURCE="app/build/outputs/apk/release/app-release.apk"
+          if [ ! -f "$APK_SOURCE" ]; then
+            echo "Expected signed APK not found at $APK_SOURCE" >&2
+            exit 1
+          fi
+          mkdir -p dist
+          APK_NAME="BaseApp-${APP_VERSION_NAME}.apk"
+          cp "$APK_SOURCE" "dist/${APK_NAME}"
+
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner 2>/dev/null | sort -V | tail -n 1 || true)
+          if [ -n "$APKSIGNER" ]; then
+            "$APKSIGNER" verify --print-certs "dist/${APK_NAME}"
+          fi
+
+          SHA256=$(sha256sum "dist/${APK_NAME}" | awk '{print $1}')
+          SIZE=$(du -h "dist/${APK_NAME}" | awk '{print $1}')
+          echo "APK_NAME=${APK_NAME}" >> "$GITHUB_ENV"
+          echo "APK_SHA256=${SHA256}" >> "$GITHUB_ENV"
+          echo "APK_SIZE=${SIZE}" >> "$GITHUB_ENV"
+
+      - name: Publish signed APK to GitHub Releases
+        env:
+          RELEASE_TAG: ${{ env.APP_VERSION_NAME }}
+          APK_PATH: dist/${{ env.APK_NAME }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          CURRENT_BRANCH: ${{ github.ref_name }}
+          SHORT_SHA: ${{ github.sha }}
+        run: |
+          NOTES=$(cat <<EOF
+          ## BaseApp ${RELEASE_TAG}
+
+          - **Version Name:** \`${RELEASE_TAG}\` (visible in Android *App info*)
+          - **Version Code:** \`${APP_VERSION_CODE}\`
+          - **Branch:** \`${CURRENT_BRANCH}\`
+          - **Commit:** \`${SHORT_SHA}\`
+          - **APK Size:** ${APK_SIZE}
+          - **SHA-256:** \`${APK_SHA256}\`
+          EOF
+          )
+          LATEST_FLAG=""
+          if [ "$CURRENT_BRANCH" = "$DEFAULT_BRANCH" ]; then
+            LATEST_FLAG="--latest"
+          fi
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" "$APK_PATH" --clobber
+            gh release edit "$RELEASE_TAG" --title "BaseApp ${RELEASE_TAG}" --notes "$NOTES"
+          else
+            # shellcheck disable=SC2086
+            gh release create "$RELEASE_TAG" "$APK_PATH" \
+              --title "BaseApp ${RELEASE_TAG}" \
+              --notes "$NOTES" \
+              $LATEST_FLAG
+          fi

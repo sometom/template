@@ -1,0 +1,34 @@
+<resources>
+    <string name="app_name">BaseApp</string>
+    <string name="template_subtitle">Native Android Template</string>
+    <string name="section_status">Template Guarantees</string>
+    <string name="status_offline_title">Offline</string>
+    <string name="status_offline_value">No internet permission</string>
+    <string name="status_storage_title">RAM Only</string>
+    <string name="status_storage_value">Zero disk writes</string>
+    <string name="status_deps_title">Zero Deps</string>
+    <string name="status_deps_value">Android SDK only</string>
+    <string name="status_theme_title">Theme</string>
+    <string name="theme_mode_dark">System Dark</string>
+    <string name="theme_mode_light">System Light</string>
+    <string name="section_counter">In-Memory Counter</string>
+    <string name="counter_hint">Stored in RAM only. Survives rotation and resets when closed.</string>
+    <string name="action_decrement">− Decrease</string>
+    <string name="action_increment">+ Increase</string>
+    <string name="action_reset">Reset</string>
+    <string name="section_app_info">App &amp; Build Info</string>
+    <string name="label_version_name">Version Name</string>
+    <string name="label_version_code">Version Code</string>
+    <string name="label_package">Application ID</string>
+    <string name="label_android_api">Android API</string>
+    <string name="label_build_type">Build Type</string>
+    <string name="label_runtime">Runtime</string>
+    <string name="runtime_value">Pure Android SDK</string>
+    <string name="app_info_note">Version matches Android Settings → Apps → BaseApp → App info.</string>
+    <string name="cd_decrement_counter">Decrease counter by one</string>
+    <string name="cd_increment_counter">Increase counter by one</string>
+    <string name="cd_reset_counter">Reset counter to zero</string>
+    <string name="cd_app_version">App version %1$s, build %2$d</string>
+    <string name="version_pill_format">%1$s · #%2$d</string>
+    <string name="api_level_format">API %1$d (Android %2$s)</string>
+</resources>

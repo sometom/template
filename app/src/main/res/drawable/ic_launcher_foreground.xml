@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Four symmetric modular corner brackets inside the 66dp adaptive safe zone -->
+    <path
+        android:pathData="M31.5,51.2 L31.5,41 A9.5,9.5 0 0,1 41,31.5 L51.2,31.5"
+        android:strokeWidth="6"
+        android:strokeColor="#56D4C8"
+        android:strokeLineCap="butt"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M56.8,31.5 L67,31.5 A9.5,9.5 0 0,1 76.5,41 L76.5,51.2"
+        android:strokeWidth="6"
+        android:strokeColor="#56D4C8"
+        android:strokeLineCap="butt"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M76.5,56.8 L76.5,67 A9.5,9.5 0 0,1 67,76.5 L56.8,76.5"
+        android:strokeWidth="6"
+        android:strokeColor="#56D4C8"
+        android:strokeLineCap="butt"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M51.2,76.5 L41,76.5 A9.5,9.5 0 0,1 31.5,67 L31.5,56.8"
+        android:strokeWidth="6"
+        android:strokeColor="#56D4C8"
+        android:strokeLineCap="butt"
+        android:strokeLineJoin="round" />
+    <!-- Centered solid core -->
+    <path
+        android:fillColor="#56D4C8"
+        android:pathData="M46,40 L62,40 A6,6 0 0,1 68,46 L68,62 A6,6 0 0,1 62,68 L46,68 A6,6 0 0,1 40,62 L40,46 A6,6 0 0,1 46,40 Z" />
+</vector>
