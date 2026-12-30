@@ -36,22 +36,28 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Install Android 37 SDK platform & build tools
+      - name: Accept Android SDK licenses & install Android 37 platform
         run: |
-          yes | sdkmanager --licenses > /dev/null || true
-          PLATFORM_PKG=$(sdkmanager --list | awk '/platforms;android-37(\.0)? / {print $1; exit}')
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_HOME=${SDK_ROOT}" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=${SDK_ROOT}" >> "$GITHUB_ENV"
+          SDKMANAGER="$(command -v sdkmanager || find "${SDK_ROOT}/cmdline-tools" -name sdkmanager -type f 2>/dev/null | sort -V | tail -n 1)"
+          if [ -z "$SDKMANAGER" ]; then
+            echo "sdkmanager not found under ${SDK_ROOT}" >&2
+            exit 1
+          fi
+          echo "Using sdkmanager: $SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses > /dev/null || true
+          PLATFORM_PKG=$("$SDKMANAGER" --list | awk '/platforms;android-37(\.0)?[[:space:]]/ {print $1; exit}')
           if [ -z "$PLATFORM_PKG" ]; then
             PLATFORM_PKG="platforms;android-37"
           fi
-          echo "Installing SDK package: $PLATFORM_PKG"
-          BUILD_TOOLS_PKG=$(sdkmanager --list | awk '/build-tools;3[67]\./ {print $1}' | sort -V | tail -n 1)
+          BUILD_TOOLS_PKG=$("$SDKMANAGER" --list | awk '/build-tools;3[67]\./ {print $1}' | sort -V | tail -n 1)
+          echo "Installing: ${PLATFORM_PKG} ${BUILD_TOOLS_PKG}"
           if [ -z "$BUILD_TOOLS_PKG" ]; then
-            sdkmanager "$PLATFORM_PKG" "platform-tools"
+            "$SDKMANAGER" "$PLATFORM_PKG" "platform-tools"
           else
-            sdkmanager "$PLATFORM_PKG" "$BUILD_TOOLS_PKG" "platform-tools"
+            "$SDKMANAGER" "$PLATFORM_PKG" "$BUILD_TOOLS_PKG" "platform-tools"
           fi
 
       - name: Set up Gradle with caching
